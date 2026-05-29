@@ -261,13 +261,22 @@ jobs:
           path: all-blob-reports
 
       - name: Merge into HTML Report
-        run: npx playwright merge-reports --reporter html,./e2e/reporters/summary.ts all-blob-reports/blob-report
+        # Blob reports are downloaded flat into all-blob-reports/ (merge-multiple: true),
+        # so point merge-reports at that directory directly.
+        run: npx playwright merge-reports --reporter html,./e2e/reporters/summary.ts all-blob-reports
 
       - name: Extract test summary
         id: summary
         run: |
           node -e "
-            const s = JSON.parse(require('fs').readFileSync('test-summary.json', 'utf8'));
+            const fs = require('fs');
+            // merge-reports can exit 0 without writing the summary (e.g. no blob reports),
+            // so degrade gracefully instead of failing the whole job on a missing file.
+            if (!fs.existsSync('test-summary.json')) {
+              console.warn('test-summary.json not found; skipping summary extraction');
+              process.exit(0);
+            }
+            const s = JSON.parse(fs.readFileSync('test-summary.json', 'utf8'));
             const parts = [];
             if (s.passed) parts.push('🟢 ' + s.passed + ' passed');
             if (s.failed) parts.push('🔴 ' + s.failed + ' failed');
